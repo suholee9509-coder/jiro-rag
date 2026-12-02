@@ -3,78 +3,74 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jiro(가칭) 연결 확인</title>
-<style>
-  :root { color-scheme: light dark; --line: #d9dde3; --muted: #6b7280; --ok: #15803d; --bad: #b91c1c; }
-  body { font-family: system-ui, -apple-system, "Noto Sans KR", sans-serif; max-width: 720px; margin: 40px auto; padding: 0 20px; line-height: 1.5; }
-  h1 { font-size: 20px; margin: 0 0 4px; }
-  p.sub { color: var(--muted); margin: 0 0 24px; font-size: 14px; }
-  button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: transparent; cursor: pointer; }
-  #summary { margin: 20px 0 12px; font-weight: 600; }
-  .row { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
-  .mark { width: 44px; flex: none; font-weight: 600; }
-  .ok { color: var(--ok); } .bad { color: var(--bad); }
-  .name { font-weight: 600; }
-  .ms { color: var(--muted); font-size: 13px; margin-left: 6px; font-weight: 400; }
-  pre { margin: 4px 0 0; font-size: 12.5px; white-space: pre-wrap; word-break: break-all; color: var(--muted); }
-  footer { margin-top: 24px; font-size: 13px; color: var(--muted); }
-</style>
+<meta name="color-scheme" content="dark">
+<title>Jiro(가칭) · 설문 응답 분석</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<link rel="stylesheet" href="craft.css">
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
-  <h1>Jiro(가칭) 설문 응답 챗봇 · 연결 확인</h1>
-  <p class="sub">이 화면은 CloudFront를 거쳐 API Gateway와 Lambda를 호출하고, Lambda가 각 AWS 구성 요소에 접근되는지 확인한 결과를 보여줍니다.</p>
-  <button id="run">다시 확인</button>
-  <div id="summary">확인 중입니다.</div>
-  <div id="list"></div>
-  <footer id="time"></footer>
-<script>
-const list = document.getElementById('list');
-const summary = document.getElementById('summary');
-const stamp = document.getElementById('time');
+<div class="cx app" id="app">
 
-function row(check) {
-  const el = document.createElement('div');
-  el.className = 'row';
-  const mark = document.createElement('div');
-  mark.className = 'mark ' + (check.ok ? 'ok' : 'bad');
-  mark.textContent = check.ok ? '정상' : '실패';
-  const body = document.createElement('div');
-  const name = document.createElement('div');
-  name.className = 'name';
-  name.textContent = check.label;
-  const ms = document.createElement('span');
-  ms.className = 'ms';
-  ms.textContent = check.ms + 'ms';
-  name.appendChild(ms);
-  const detail = document.createElement('pre');
-  detail.textContent = JSON.stringify(check.detail, null, 2);
-  body.append(name, detail);
-  el.append(mark, body);
-  return el;
-}
+<section class="chatc" aria-label="대화">
+  <header class="hd">
+    <nav class="bc" aria-label="위치">
+      <span class="p"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8.5a3 3 0 0 1 3-3h2.6a2 2 0 0 1 1.5.7l.9 1.1a2 2 0 0 0 1.5.7h4.5a3 3 0 0 1 3 3V16a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3z"></path><path d="M3.5 11.2h17"></path></svg><span class="tr">쇼핑몰 만족도 조사</span></span>
+      <svg class="i sp" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"></path></svg>
+      <span class="cur" id="surveyTitle" aria-current="page">설문 불러오는 중</span>
+    </nav>
+    <span class="r" style="gap:2px">
+      <button type="button" class="ib xs" id="newChat" aria-label="새 대화" data-tip="새 대화"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></button>
+      <button type="button" class="ib xs x-only-narrow" id="openPanel" aria-label="패널 열기"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="4"></rect><path d="M14.5 4.5v15"></path></svg></button>
+    </span>
+  </header>
 
-async function run() {
-  summary.textContent = '확인 중입니다.';
-  summary.className = '';
-  list.replaceChildren();
-  try {
-    const response = await fetch('/api/health', { cache: 'no-store' });
-    const data = await response.json();
-    const passed = data.checks.filter(c => c.ok).length;
-    summary.textContent = data.ok
-      ? '모든 연결이 정상입니다. (' + passed + '/' + data.checks.length + ')'
-      : '일부 연결에 실패했습니다. (' + passed + '/' + data.checks.length + ')';
-    summary.className = data.ok ? 'ok' : 'bad';
-    data.checks.forEach(c => list.appendChild(row(c)));
-  } catch (error) {
-    summary.textContent = 'API를 호출하지 못했습니다: ' + error.message;
-    summary.className = 'bad';
-  }
-  stamp.textContent = '확인 시각: ' + new Date().toLocaleString('ko-KR');
-}
+  <div class="scroll" id="scroll">
+    <div class="chat" id="chat" aria-live="polite"></div>
+  </div>
 
-document.getElementById('run').addEventListener('click', run);
-run();
-</script>
+  <div class="foot">
+    <form class="cmp" id="form">
+      <label class="x-sr" for="ask">설문 응답에 대해 물어보기</label>
+      <textarea id="ask" class="x-ask" rows="1" maxlength="500" placeholder="설문 응답에 대해 물어보기"></textarea>
+      <button type="submit" class="rb off" id="send" aria-label="보내기" disabled><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.9 10.9 19 4.7a.4.4 0 0 1 .5.5L13.9 19.6a.4.4 0 0 1-.7 0L11 14.6 5 11.7a.4.4 0 0 1-.1-.8z"></path><path d="M11 14.6 15 10.6"></path></svg></button>
+    </form>
+    <div class="cfoot">
+      <span class="schip sc-analyze sb-analyze"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.5V16a3.5 3.5 0 0 0 3.5 3.5H20"></path><path d="M8.5 14 12 10l3 2.5 4.5-5.5"></path></svg>분석</span>
+      <span class="ml cap t4">가상 설문 데이터 · 수업 과제용</span>
+    </div>
+  </div>
+</section>
+
+<section class="rightc" aria-label="리서치 패널">
+  <header class="hd">
+    <div class="tabs" role="list" aria-label="리서치 단계">
+      <span class="tab done"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>계획</span>
+      <span class="sep"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"></path></svg></span>
+      <span class="tab done"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>모집</span>
+      <span class="sep"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"></path></svg></span>
+      <span class="tab done"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>응답 확인</span>
+      <span class="sep"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"></path></svg></span>
+      <span class="tab on sc-analyze sb-analyze" aria-current="step"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.5V16a3.5 3.5 0 0 0 3.5 3.5H20"></path><path d="M8.5 14 12 10l3 2.5 4.5-5.5"></path></svg>분석</span>
+    </div>
+    <div class="r ml" style="gap:6px">
+      <button type="button" class="ib x-only-narrow" id="closePanel" aria-label="패널 닫기"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"></path><path d="M18 6L6 18"></path></svg></button>
+    </div>
+  </header>
+  <div class="wrap">
+    <div class="panel">
+      <div class="pbar">
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab on" role="tab" id="tabMatches" aria-selected="true">해당 응답 <span class="n num" id="tabCount"></span></button>
+          <button type="button" class="tab" role="tab" id="tabSurvey" aria-selected="false">설문 정보</button>
+        </div>
+      </div>
+      <div class="pb" id="panelBody"></div>
+    </div>
+  </div>
+</section>
+
+</div>
+<script src="app.js"></script>
 </body>
 </html>

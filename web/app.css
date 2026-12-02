@@ -1,0 +1,68 @@
+/* 디자인 시스템(craft.css)을 실제 화면 크기와 동작에 맞추는 추가 규칙. 색·모서리·간격은 모두 토큰을 쓴다. */
+html, body { height: 100%; }
+.app { width: 100vw; height: 100vh; height: 100dvh; }
+.x-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.x-only-narrow { display: none; }
+
+/* 대화 영역: 디자인은 고정 화면이라 넘치는 내용을 잘랐지만, 실제 화면에서는 스크롤한다. */
+.chatc .scroll { overflow-y: auto; justify-content: flex-start; padding: 16px 0 14px; scrollbar-width: thin; }
+.chat { margin-top: auto; }
+.chat > .in { display: flex; flex-direction: column; gap: 8px; }
+.chat > .in.md { display: block; }
+.chat .ub { white-space: pre-wrap; word-break: break-word; }
+.cl { cursor: default; max-width: 100%; }
+.cl > span:first-child { flex-shrink: 0; }
+
+/* 입력 칸 */
+.cmp { align-items: flex-end; padding: 6px; border-radius: var(--radius-4xl); }
+.cmp .x-ask { flex: 1 1 0; min-width: 0; max-height: 132px; padding: 4px 6px; font-size: 14px; line-height: 20px; resize: none; outline: none; color: var(--text-primary); }
+.cmp .x-ask:focus-visible { box-shadow: none; }
+.rb:not(.off) { background: var(--solid-inverse); color: var(--on-light); }
+.rb.off { cursor: default; }
+
+/* 진행 표시 */
+.x-work { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 22px; color: var(--text-tertiary); }
+.x-work > .ob { color: var(--text-quaternary); }
+.x-spinner { width: 14px; height: 14px; flex-shrink: 0; animation: askspin var(--motion-spin) linear infinite; }
+.x-sks { display: flex; flex-direction: column; gap: 8px; padding: 2px 0 4px; }
+@media (prefers-reduced-motion: reduce) { .x-spinner { animation: none; } }
+
+/* 답변 아래의 조건·범위 줄 */
+.x-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.x-scope { color: var(--text-tertiary); }
+.x-linkbtn { color: var(--text-secondary); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; text-decoration-color: var(--border-strong); font-size: 13px; line-height: 18px; }
+.x-linkbtn:hover { color: var(--text-primary); }
+.note.red { background: var(--red-soft); color: var(--red); }
+
+/* 첫 화면의 예시 질문 */
+.x-hello { display: flex; flex-direction: column; gap: 4px; padding: 0 11px; }
+.x-hello > .x-ttl { font-size: 18px; line-height: 26px; font-weight: 600; letter-spacing: -0.2px; }
+.x-egs { display: flex; flex-direction: column; gap: 2px; }
+.x-egs > button { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 6px 8px; border-radius: var(--radius-base); color: var(--text-secondary); font-size: 14px; line-height: 20px; text-align: left; }
+.x-egs > button:hover { background: var(--fill-3); color: var(--text-primary); }
+
+/* 오른쪽 패널 */
+.panel > .pb { display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow-y: auto; scrollbar-width: thin; }
+.pbar .tab { cursor: pointer; }
+.x-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.kpi > .big { font-weight: 600; }
+.ins { gap: 6px; scroll-margin-top: 12px; }
+.ins.x-hl { box-shadow: var(--shadow-focus); }
+.ins > .x-txt { font-size: 14px; line-height: 22px; }
+.ins > .x-txt > .cite { margin: 0 6px 0 0; }
+.ins .quote { font-size: 13px; }
+.ins > .cap { color: var(--text-tertiary); }
+.x-sect { font-size: 12px; line-height: 16px; color: var(--text-tertiary); font-weight: 500; padding: 4px 2px 0; }
+.x-empty { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; padding: 24px 4px; color: var(--text-tertiary); }
+.x-qrow { display: flex; gap: 10px; padding: 8px 4px; border-top: 1px solid var(--border-subtle); }
+.x-qrow:first-of-type { border-top: 0; }
+.x-qrow > .x-no { flex: none; width: 52px; color: var(--text-tertiary); }
+
+/* 좁은 화면: 패널은 필요할 때만 화면 전체로 연다 */
+@media (max-width: 900px) {
+  .chatc { width: 100%; }
+  .x-only-narrow { display: inline-flex; }
+  .rightc { position: fixed; inset: 0; z-index: 5; background: var(--bg-page); display: none; }
+  .app.panel-open .rightc { display: flex; }
+  .rightc > .hd > .tabs { overflow: hidden; }
+}
