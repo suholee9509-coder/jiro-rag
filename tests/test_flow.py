@@ -181,6 +181,24 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(state["n"], 2)
         self.assertEqual(body["kind"], "answer")
 
+    def test_guessed_satisfaction_condition_is_dropped(self):
+        real = common.chat
+
+        def guessing(prompt, system=None, max_tokens=1024):
+            if system and "세 가지로 나눕니다" in system:
+                return ('{"conditions": {"q2": ["불만족"], "age_group": ["30대"]}, "topic": "배송이 느리다", "question_ids": []}',
+                        {"in": 1, "out": 1})
+            return real(prompt, system, max_tokens)
+
+        common.chat = guessing
+        try:
+            _, guessed = self.ask("30대 중에 배송이 느리다고 한 사람은?")
+            _, stated = self.ask("30대 중에 배송 만족도에 불만족이라고 답했고 배송이 느리다고 한 사람은?")
+        finally:
+            common.chat = real
+        self.assertEqual(guessed["interpretation"]["conditions"], {"age_group": ["30대"]})
+        self.assertIn("q2", stated["interpretation"]["conditions"])
+
     def test_greeting_gets_guide(self):
         _, body = self.ask("안녕하세요")
         self.assertEqual(body["kind"], "guide")

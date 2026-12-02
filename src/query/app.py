@@ -27,7 +27,6 @@ from common import client, log
 DOCS_BUCKET = os.environ.get("DOCS_BUCKET", "")
 BATCH_SIZE = 50        # 한 묶음에 넣는 조각 수
 WAVE_BATCHES = int(os.environ.get("WAVE_BATCHES", "4"))   # 한 번에 동시에 보내는 묶음 수
-STOP_BATCHES = 2       # 뒤쪽 묶음 이만큼에서 해당 조각이 하나도 안 나오면 멈춘다
 PAGE_SIZE = 100        # 벡터 저장소가 한 번에 돌려주는 조각 수
 MAX_TOP_K = 10000      # 검색 한 번에 받을 수 있는 최대 조각 수
 TIME_BUDGET = 23.0     # API Gateway 제한(29초) 안에 끝내기 위한 처리 시간 한도(초)
@@ -75,10 +74,15 @@ INTERPRET_SYSTEM = """당신은 설문 응답 검색을 돕는 도우미입니�
    - 반드시 아래 "조건으로 쓸 수 있는 항목"의 id와 보기 값만 씁니다.
    - 값은 목록으로 씁니다. 예: {"age_group": ["30대"], "job": ["직장인"]}
    - "2030"처럼 여러 값이면 목록에 모두 넣습니다. 한정하지 않으면 빈 객체 {}.
+   - 객관식 문항(q1~q15)은 질문이 "그 문항에 어떻게 답했는지"를 직접 말할 때만 조건으로 씁니다.
+     예: "배송 만족도에 불만족이라고 답한 사람 중에", "멤버십 가입자 중에".
+   - 찾을 내용에서 조건을 짐작해 넣지 않습니다. "배송이 느리다고 한 사람"은 주관식에 그렇게 쓴 사람을 찾는 질문이므로
+     배송 만족도 조건을 넣지 않고 topic에만 씁니다.
 2. topic (내용): 주관식 응답에서 찾을 내용을 한 문장으로. 예: "환불 과정이 불편했다"
    - "몇 명이야?", "얼마나 돼?"처럼 인원수를 묻는 질문도 찾을 내용이 있는 질문입니다. 세려는 내용을 topic에 씁니다.
    - 인사나 잡담처럼 설문 응답에서 찾을 것이 전혀 없을 때만 빈 문자열로 둡니다.
 3. question_ids (문항): 질문이 특정 주관식 문항만 가리키면 그 문항 id 목록. 아니면 빈 목록.
+   - "불편했던 점 문항에서", "개선 의견 중에"처럼 문항 이름이나 내용을 짚으면 아래 "주관식 문항"에서 맞는 id를 넣습니다.
 
 이어서 묻는 질문 처리
 - "그중 여성은?"처럼 앞 질문에 이어 묻으면, 앞 질문의 conditions와 topic을 이어받고 새 조건을 더합니다.
@@ -90,6 +94,10 @@ INTERPRET_SYSTEM = """당신은 설문 응답 검색을 돕는 도우미입니�
   출력: {"conditions": {}, "topic": "배송이 느리다", "question_ids": []}
 - 질문: 30대 직장인 중에 환불이 불편했다는 사람은?
   출력: {"conditions": {"age_group": ["30대"], "job": ["직장인"]}, "topic": "환불 과정이 불편했다", "question_ids": []}
+- 질문: 불편했던 점 문항에서 앱이 느리다고 한 사람은?  (불편했던 점 문항의 id가 q17일 때)
+  출력: {"conditions": {}, "topic": "앱이 느리다", "question_ids": ["q17"]}
+- 질문: 배송 만족도에 불만족이라고 답한 사람들은 뭐가 불편했대?
+  출력: {"conditions": {"q2": ["매우 불만족", "불만족"]}, "topic": "불편했던 점", "question_ids": []}
 - 질문: 안녕하세요
   출력: {"conditions": {}, "topic": "", "question_ids": []}
 
@@ -105,7 +113,7 @@ def interpret(question, history, survey):
     lines.append("\n[주관식 문항]")
     for q in survey["questions"]:
         if q["type"] == "subjective":
-            lines.append(f'- {q["id"]}: {q["text"]}')
+            lines.append(f'- {q["id"]}: {q["short"]} ({q["text"]})')
     if history:
         lines.append("\n[앞의 대화]")
         for turn in history[-4:]:
@@ -125,12 +133,20 @@ def interpret(question, history, survey):
         parsed = common.parse_json(text)
 
     # 모델이 돌려준 조건은 설문에 실제로 있는 항목과 보기만 남긴다.
+    inherited = set()
+    for turn in (history or [])[-4:]:
+        inherited.update(((turn.get("interpretation") or {}).get("conditions") or {}).keys())
     conditions = {}
     for fid, values in (parsed.get("conditions") or {}).items():
         if fid not in fields:
             continue
         values = values if isinstance(values, list) else [values]
         valid = [v for v in values if v in fields[fid]["options"]]
+        # 만족도 문항은 질문이 만족·불만족을 직접 말했거나 앞 질문에서 이어받은 경우에만 조건으로 쓴다.
+        # (모델이 "배송이 느리다"를 보고 배송 만족도 조건을 짐작해 넣는 것을 막는다.)
+        if "불만족" in fields[fid]["options"] and "만족" not in question and fid not in inherited:
+            log("condition_dropped", question=question, field=fid, values=valid)
+            continue
         if valid:
             conditions[fid] = valid
     subjective = [q["id"] for q in survey["questions"] if q["type"] == "subjective"]
@@ -230,8 +246,8 @@ def confirm_candidates(topic, candidates, shorts, timer):
                 tokens["out"] += usage["out"]
             if len(items) < BATCH_SIZE * WAVE_BATCHES and candidates.exhausted:
                 break
-            tail = results[-STOP_BATCHES:]
-            if sum(len(hits) for hits, _ in tail) == 0:
+            # 이번에 동시에 확인한 묶음 전체에서 하나도 나오지 않았을 때만 멈춘다.
+            if sum(len(hits) for hits, _ in results) == 0:
                 stop_reason = "뒤쪽 묶음에서 더 나오지 않음"
                 break
     return confirmed, checked, stop_reason, tokens, waves
