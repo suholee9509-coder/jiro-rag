@@ -199,6 +199,22 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(guessed["interpretation"]["conditions"], {"age_group": ["30대"]})
         self.assertIn("q2", stated["interpretation"]["conditions"])
 
+    def test_topic_moved_into_condition_uses_question(self):
+        real = common.chat
+
+        def moved(prompt, system=None, max_tokens=1024):
+            if system and "세 가지로 나눕니다" in system:
+                return '{"conditions": {"q2": ["불만족"]}, "topic": "", "question_ids": []}', {"in": 1, "out": 1}
+            return real(prompt, system, max_tokens)
+
+        common.chat = moved
+        try:
+            _, body = self.ask("배송이 느리다고 한 사람은?")
+        finally:
+            common.chat = real
+        self.assertEqual(body["interpretation"]["conditions"], {})
+        self.assertNotEqual(body["kind"], "guide")
+
     def test_greeting_gets_guide(self):
         _, body = self.ask("안녕하세요")
         self.assertEqual(body["kind"], "guide")

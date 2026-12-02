@@ -130,7 +130,10 @@ def interpret(question, history, survey):
                                   "찾을 것이 전혀 없는 인사·잡담일 때만 비워 둡니다.",
                                   system=INTERPRET_SYSTEM, max_tokens=400)
         usage = {"in": usage["in"] + again["in"], "out": usage["out"] + again["out"]}
-        parsed = common.parse_json(text)
+        first, parsed = parsed, common.parse_json(text)
+        if not (parsed.get("topic") or "").strip() and (first.get("conditions") or parsed.get("conditions")):
+            # 모델이 질문 내용을 전부 조건으로만 옮기고 찾을 내용을 비운 경우: 질문 문장을 그대로 찾을 내용으로 쓴다.
+            parsed["topic"] = question
 
     # 모델이 돌려준 조건은 설문에 실제로 있는 항목과 보기만 남긴다.
     inherited = set()
