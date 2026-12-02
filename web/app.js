@@ -86,11 +86,13 @@
       .then(function (data) {
         survey = data;
         document.getElementById('surveyTitle').textContent = data.ready ? data.title : '설문 데이터 없음';
+        document.getElementById('sideSurvey').textContent = data.ready ? data.title : '설문 데이터 없음';
         if (!turns.length) renderHello();
         if (!shown) renderSurveyPanel();
       })
       .catch(function () {
         document.getElementById('surveyTitle').textContent = '설문 정보를 불러오지 못했어요';
+        document.getElementById('sideSurvey').textContent = '설문 정보를 불러오지 못했어요';
         renderHello();
       });
   }
@@ -396,6 +398,17 @@
   });
   tabMatches.addEventListener('click', function () { renderMatches(turns.length ? (shown || turns[turns.length - 1]) : null); });
   tabSurvey.addEventListener('click', function () { var keep = shown; renderSurveyPanel(); shown = keep; });
+  function setSide(open) {
+    app.classList.toggle('side-open', open);
+    document.getElementById('openSide').setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  document.getElementById('openSide').addEventListener('click', function () { setSide(true); });
+  document.getElementById('closeSide').addEventListener('click', function () { setSide(false); });
+  document.getElementById('sideScrim').addEventListener('click', function () { setSide(false); });
+  document.getElementById('sideNew').addEventListener('click', function () {
+    document.getElementById('newChat').click();
+    if (window.matchMedia('(max-width: 1180px)').matches) setSide(false);
+  });
   document.getElementById('openPanel').addEventListener('click', function () { app.classList.add('panel-open'); });
   document.getElementById('closePanel').addEventListener('click', function () { app.classList.remove('panel-open'); });
 

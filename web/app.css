@@ -58,6 +58,19 @@ html, body { height: 100%; }
 .x-qrow:first-of-type { border-top: 0; }
 .x-qrow > .x-no { flex: none; width: 52px; color: var(--text-tertiary); }
 
+/* 왼쪽 메뉴: 기본은 접혀 있고, 맨 왼쪽 위 버튼으로 연다 */
+.sb { display: none; }
+.app.side-open .sb { display: flex; }
+.app.side-open #openSide { display: none; }
+.sb .wsb { cursor: default; }
+.sb .nrow { width: 100%; text-align: left; font-size: 14px; }
+.sb .lrow { cursor: default; }
+.x-scrim { display: none; }
+@media (max-width: 1180px) {
+  .app.side-open .sb { position: fixed; inset: 0 auto 0 0; z-index: 6; box-shadow: var(--shadow-pop); }
+  .app.side-open .x-scrim { display: block; position: fixed; inset: 0; z-index: 5; background: var(--scrim); }
+}
+
 /* 좁은 화면: 패널은 필요할 때만 화면 전체로 연다 */
 @media (max-width: 900px) {
   .chatc { width: 100%; }

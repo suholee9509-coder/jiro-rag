@@ -76,7 +76,8 @@ INTERPRET_SYSTEM = """당신은 설문 응답 검색을 돕는 도우미입니�
    - 값은 목록으로 씁니다. 예: {"age_group": ["30대"], "job": ["직장인"]}
    - "2030"처럼 여러 값이면 목록에 모두 넣습니다. 한정하지 않으면 빈 객체 {}.
 2. topic (내용): 주관식 응답에서 찾을 내용을 한 문장으로. 예: "환불 과정이 불편했다"
-   - 인사나 잡담처럼 찾을 내용이 없으면 빈 문자열.
+   - "몇 명이야?", "얼마나 돼?"처럼 인원수를 묻는 질문도 찾을 내용이 있는 질문입니다. 세려는 내용을 topic에 씁니다.
+   - 인사나 잡담처럼 설문 응답에서 찾을 것이 전혀 없을 때만 빈 문자열로 둡니다.
 3. question_ids (문항): 질문이 특정 주관식 문항만 가리키면 그 문항 id 목록. 아니면 빈 목록.
 
 이어서 묻는 질문 처리
@@ -84,8 +85,15 @@ INTERPRET_SYSTEM = """당신은 설문 응답 검색을 돕는 도우미입니�
 - "그럼 배송은?"처럼 내용만 바꾸면 conditions는 이어받고 topic만 바꿉니다.
 - 앞 질문과 상관없는 새 질문이면 이어받지 않습니다.
 
-아래 형식의 JSON만 출력합니다. 설명은 쓰지 않습니다.
-{"conditions": {}, "topic": "", "question_ids": []}"""
+예시
+- 질문: 배송이 느리다고 한 사람이 얼마나 돼?
+  출력: {"conditions": {}, "topic": "배송이 느리다", "question_ids": []}
+- 질문: 30대 직장인 중에 환불이 불편했다는 사람은?
+  출력: {"conditions": {"age_group": ["30대"], "job": ["직장인"]}, "topic": "환불 과정이 불편했다", "question_ids": []}
+- 질문: 안녕하세요
+  출력: {"conditions": {}, "topic": "", "question_ids": []}
+
+위 예시와 같은 형식의 JSON 한 개만 출력합니다. 설명은 쓰지 않습니다."""
 
 
 def interpret(question, history, survey):
@@ -104,8 +112,17 @@ def interpret(question, history, survey):
             lines.append(f'질문: {turn.get("question", "")}')
             lines.append("해석: " + json.dumps(turn.get("interpretation", {}), ensure_ascii=False))
     lines.append(f"\n[이번 질문]\n{question}")
-    text, usage = common.chat("\n".join(lines), system=INTERPRET_SYSTEM, max_tokens=400)
+    prompt = "\n".join(lines)
+    text, usage = common.chat(prompt, system=INTERPRET_SYSTEM, max_tokens=400)
     parsed = common.parse_json(text)
+    if not (parsed.get("topic") or "").strip():
+        # 찾을 내용을 비워서 돌려주면 한 번 더 묻는다. 두 번 모두 비어 있을 때만 안내 문구로 간다.
+        log("interpret_empty", question=question, reply=text[:300])
+        text, again = common.chat(prompt + "\n\n이 질문이 설문 응답에서 찾으려는 내용을 topic에 한 문장으로 써 주세요. "
+                                  "찾을 것이 전혀 없는 인사·잡담일 때만 비워 둡니다.",
+                                  system=INTERPRET_SYSTEM, max_tokens=400)
+        usage = {"in": usage["in"] + again["in"], "out": usage["out"] + again["out"]}
+        parsed = common.parse_json(text)
 
     # 모델이 돌려준 조건은 설문에 실제로 있는 항목과 보기만 남긴다.
     conditions = {}

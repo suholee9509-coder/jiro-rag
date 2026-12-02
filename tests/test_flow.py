@@ -163,6 +163,28 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(self.bedrock.calls["answer"], before)       # 답변 생성 모델을 부르지 않는다
         self.assertGreater(body["scope"]["checked"], 0)
 
+    def test_empty_topic_is_asked_once_more(self):
+        real, state = common.chat, {"n": 0}
+
+        def flaky(prompt, system=None, max_tokens=1024):
+            if system and "세 가지로 나눕니다" in system:
+                state["n"] += 1
+                if state["n"] == 1:      # 첫 번째 해석은 찾을 내용을 비워서 돌려준다
+                    return '{"conditions": {}, "topic": "", "question_ids": []}', {"in": 1, "out": 1}
+            return real(prompt, system, max_tokens)
+
+        common.chat = flaky
+        try:
+            _, body = self.ask("배송이 느리다고 한 사람이 얼마나 돼?")
+        finally:
+            common.chat = real
+        self.assertEqual(state["n"], 2)
+        self.assertEqual(body["kind"], "answer")
+
+    def test_greeting_gets_guide(self):
+        _, body = self.ask("안녕하세요")
+        self.assertEqual(body["kind"], "guide")
+
     def test_invalid_condition_from_model_is_dropped(self):
         _, body = self.ask("화성인 중에 배송이 느리다고 한 사람은?")
         self.assertNotIn("job", body["interpretation"]["conditions"])
