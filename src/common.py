@@ -51,7 +51,9 @@ def chat(prompt, system=None, max_tokens=1024):
     kwargs = {
         "modelId": GENERATION_MODEL_ID,
         "messages": [{"role": "user", "content": [{"text": prompt}]}],
-        "inferenceConfig": {"maxTokens": max_tokens},
+        # 같은 질문에 같은 답이 나오도록 무작위성을 0으로 둔다.
+        "inferenceConfig": ({"maxTokens": max_tokens} if _state.get("plain")
+                            else {"maxTokens": max_tokens, "temperature": 0}),
     }
     if system:
         kwargs["system"] = [{"text": system}]
@@ -63,10 +65,12 @@ def chat(prompt, system=None, max_tokens=1024):
     try:
         response = client("bedrock-runtime").converse(**kwargs)
     except ClientError as error:
-        if use_thinking_field and error.response["Error"]["Code"] == "ValidationException":
-            # 이 모델이 해당 설정을 받지 않으면 빼고 다시 보낸다.
+        if error.response["Error"]["Code"] == "ValidationException" and not _state.get("plain"):
+            # 이 모델이 위 설정(생각 끄기, 무작위성 0)을 받지 않으면 빼고 다시 보낸다.
             _state["thinking_field"] = False
-            kwargs.pop("additionalModelRequestFields")
+            _state["plain"] = True
+            kwargs.pop("additionalModelRequestFields", None)
+            kwargs["inferenceConfig"] = {"maxTokens": max_tokens}
             response = client("bedrock-runtime").converse(**kwargs)
         else:
             raise
