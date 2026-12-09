@@ -116,9 +116,10 @@ python3 scripts/dev_server.py          # 화면 확인용 서버 (http://localho
 
 ## 지우기
 
+과제로 만든 AWS 자원을 한 번에 지웁니다. 되돌릴 수 없습니다.
+
 ```bash
-aws s3 rm "s3://$(aws cloudformation describe-stacks --stack-name jiro-rag --region ap-northeast-2 --query "Stacks[0].Outputs[?OutputKey=='WebBucketName'].OutputValue" --output text)" --recursive
-sam delete --stack-name jiro-rag --region ap-northeast-2
+bash scripts/cleanup.sh
 ```
 
-문서 버킷과 변경 기록 버킷에는 파일이 들어 있으므로 지우기 전에 비워야 합니다(콘솔의 "비우기"가 가장 간단합니다).
+버킷을 비우고, CloudFormation 스택 `jiro-rag`와 SAM이 배포용으로 만든 스택을 지운 뒤, 남은 것이 있는지 목록으로 보여 줍니다.
