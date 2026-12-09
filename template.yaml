@@ -121,6 +121,7 @@ Resources:
   Api:
     Type: AWS::Serverless::Api
     Properties:
+      Name: !Ref AWS::StackName
       StageName: prod
       EndpointConfiguration:
         Type: REGIONAL
@@ -392,6 +393,36 @@ Resources:
       TreatMissingData: notBreaching
       AlarmActions: !If [HasBudgetEmail, [!Ref AlertTopic], !Ref "AWS::NoValue"]
 
+  # 운영 화면: 요청 수, 응답 시간, 오류, 단계별 시간, 멈춘 이유, 토큰 사용량을 한곳에서 본다.
+  OpsDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub "${AWS::StackName}-ops"
+      DashboardBody: !Sub |
+        {"widgets": [
+          {"type":"metric","x":0,"y":0,"width":8,"height":6,"properties":{"title":"API requests and errors","region":"${AWS::Region}","stat":"Sum","period":60,"view":"timeSeries",
+            "metrics":[["AWS/ApiGateway","Count","ApiName","${AWS::StackName}","Stage","prod",{"label":"Requests"}],[".","4XXError",".",".",".",".",{"label":"4XX"}],[".","5XXError",".",".",".",".",{"label":"5XX"}]]}},
+          {"type":"metric","x":8,"y":0,"width":8,"height":6,"properties":{"title":"API latency (ms)","region":"${AWS::Region}","period":60,"view":"timeSeries",
+            "metrics":[["AWS/ApiGateway","Latency","ApiName","${AWS::StackName}","Stage","prod",{"stat":"p50","label":"p50"}],["...",{"stat":"p90","label":"p90"}],["...",{"stat":"Maximum","label":"max"}]]}},
+          {"type":"metric","x":16,"y":0,"width":8,"height":6,"properties":{"title":"Query Lambda: invocations, errors, throttles","region":"${AWS::Region}","stat":"Sum","period":60,"view":"timeSeries",
+            "metrics":[["AWS/Lambda","Invocations","FunctionName","${QueryFunction}"],[".","Errors",".","."],[".","Throttles",".","."]]}},
+          {"type":"metric","x":0,"y":6,"width":8,"height":6,"properties":{"title":"Query Lambda duration (ms)","region":"${AWS::Region}","period":60,"view":"timeSeries",
+            "metrics":[["AWS/Lambda","Duration","FunctionName","${QueryFunction}",{"stat":"p50","label":"p50"}],["...",{"stat":"p90","label":"p90"}],["...",{"stat":"Maximum","label":"max"}]]}},
+          {"type":"metric","x":8,"y":6,"width":8,"height":6,"properties":{"title":"Query Lambda concurrent executions","region":"${AWS::Region}","stat":"Maximum","period":60,"view":"timeSeries",
+            "metrics":[["AWS/Lambda","ConcurrentExecutions","FunctionName","${QueryFunction}"]]}},
+          {"type":"alarm","x":16,"y":6,"width":8,"height":6,"properties":{"title":"Alarms","alarms":["${QueryErrorAlarm.Arn}","${QuerySlowAlarm.Arn}","${IngestErrorAlarm.Arn}"]}},
+          {"type":"log","x":0,"y":12,"width":12,"height":6,"properties":{"title":"Requests by path and status","region":"${AWS::Region}","view":"table",
+            "query":"SOURCE '${QueryFunctionLogGroup}' | filter event = 'request' | stats count() as requests, avg(ms) as avg_ms, max(ms) as max_ms by path, status | sort requests desc"}},
+          {"type":"log","x":12,"y":12,"width":12,"height":6,"properties":{"title":"Questions by result and stop reason","region":"${AWS::Region}","view":"table",
+            "query":"SOURCE '${QueryFunctionLogGroup}' | filter event = 'ask' | stats count() as questions, avg(total_ms) as avg_ms, max(total_ms) as max_ms, avg(checked) as avg_checked by kind, stop_reason | sort questions desc"}},
+          {"type":"log","x":0,"y":18,"width":12,"height":6,"properties":{"title":"Average time per step (ms)","region":"${AWS::Region}","view":"timeSeries",
+            "query":"SOURCE '${QueryFunctionLogGroup}' | filter event = 'ask' and kind = 'answer' | stats avg(ms.interpret) as interpret, avg(ms.embed) as embed, avg(ms.search_confirm) as search_confirm, avg(ms.answer) as answer by bin(5m)"}},
+          {"type":"log","x":12,"y":18,"width":12,"height":6,"properties":{"title":"Model tokens and chunks checked","region":"${AWS::Region}","view":"table",
+            "query":"SOURCE '${QueryFunctionLogGroup}' | filter event = 'ask' | stats count() as questions, sum(tokens_in) as total_tokens_in, sum(tokens_out) as total_tokens_out, sum(checked) as chunks_checked, avg(tokens_in) as avg_tokens_in by kind"}},
+          {"type":"log","x":0,"y":24,"width":24,"height":6,"properties":{"title":"Recent errors","region":"${AWS::Region}","view":"table",
+            "query":"SOURCE '${QueryFunctionLogGroup}' | filter event = 'error' or @message like /Task timed out/ | fields @timestamp, path, error, message, @message | sort @timestamp desc | limit 20"}}
+        ]}
+
   # ---------------------------------------------------------------- 파일 변경 기록
   # 문서 버킷에 누가 언제 파일을 올리거나 바꿨는지 남긴다 (CloudTrail 데이터 이벤트).
   TrailBucket:
@@ -493,6 +524,12 @@ Outputs:
   VectorIndexArn:
     Description: Vector index ARN
     Value: !GetAtt VectorIndex.IndexArn
+  DashboardUrl:
+    Description: CloudWatch dashboard (requests, latency, errors, steps)
+    Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards/dashboard/${AWS::StackName}-ops"
+  QueryLogGroupName:
+    Description: Query Lambda log group
+    Value: !Ref QueryFunctionLogGroup
   QueryFunctionName:
     Description: Query Lambda function name
     Value: !Ref QueryFunction

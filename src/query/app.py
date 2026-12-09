@@ -376,7 +376,8 @@ def ask(body):
     if not topic:
         result.update({"found": False, "answer": "설문 응답에서 찾을 내용을 알려 주세요. 예: \"배송이 느리다고 한 사람이 얼마나 돼?\"",
                        "kind": "guide"})
-        log("ask", question=question, conditions=conditions, topic="", answered=False, reason="찾을 내용 없음", ms=timer.steps)
+        log("ask", kind="guide", question=question, conditions=conditions, topic="", answered=False,
+            reason="찾을 내용 없음", tokens=tokens, tokens_in=tokens["in"], tokens_out=tokens["out"], ms=timer.steps, total_ms=round(timer.elapsed() * 1000))
         return 200, result
 
     confirmed, checked, stop_reason, waves, pages = [], 0, "조건에 맞는 응답 조각 없음", 0, 0
@@ -405,9 +406,10 @@ def ask(body):
         # 근거가 없으면 답변 생성 모델을 부르지 않는다.
         result.update({"found": False, "kind": "none",
                        "answer": "해당하는 응답을 찾지 못했습니다."})
-        log("ask", question=question, conditions=conditions, topic=topic, question_ids=question_ids,
+        log("ask", kind="none", question=question, conditions=conditions, topic=topic, question_ids=question_ids,
             scope_chunks=scope_chunks, checked=checked, confirmed=0, respondents=0, answered=False,
-            stop_reason=stop_reason, waves=waves, pages=pages, tokens=tokens, ms=timer.steps)
+            stop_reason=stop_reason, waves=waves, pages=pages, tokens=tokens, tokens_in=tokens["in"], tokens_out=tokens["out"], ms=timer.steps,
+            total_ms=round(timer.elapsed() * 1000))
         return 200, result
 
     # 대표 원문: 뜻이 가까운 순서로, 응답자가 겹치지 않게.
@@ -429,11 +431,11 @@ def ask(body):
         "matches": [source_view(item, questions) for item in confirmed[:MAX_MATCHES]],
         "match_chunks": len(confirmed),
     })
-    log("ask", question=question, conditions=conditions, topic=topic, question_ids=question_ids,
+    log("ask", kind="answer", question=question, conditions=conditions, topic=topic, question_ids=question_ids,
         scope_chunks=scope_chunks, checked=checked, confirmed=len(confirmed), respondents=count, total=total,
         answered=True, stop_reason=stop_reason, waves=waves, pages=pages,
         answer_attempts=attempts, answer_fallback=used_fallback,
-        source_keys=[item["key"] for item in quotes], tokens=tokens,
+        source_keys=[item["key"] for item in quotes], tokens=tokens, tokens_in=tokens["in"], tokens_out=tokens["out"],
         ms=timer.steps, total_ms=round(timer.elapsed() * 1000))
     result["timing_ms"] = {**timer.steps, "total": round(timer.elapsed() * 1000)}
     return 200, result
@@ -519,7 +521,7 @@ def respond(status, body):
             "body": json.dumps(body, ensure_ascii=False)}
 
 
-def handler(event, context):
+def route(event):
     path, method = event.get("path", ""), event.get("httpMethod", "")
     try:
         if method == "GET" and path == "/api/health":
@@ -527,8 +529,23 @@ def handler(event, context):
         if method == "GET" and path == "/api/survey":
             return respond(*survey_info())
         if method == "POST" and path == "/api/ask":
-            return respond(*ask(json.loads(event.get("body") or "{}")))
+            try:
+                body = json.loads(event.get("body") or "{}")
+            except ValueError:
+                body = None
+            if not isinstance(body, dict):
+                return respond(400, {"message": "요청 형식이 올바르지 않습니다."})
+            return respond(*ask(body))
     except Exception as error:
         log("error", path=path, error=type(error).__name__, message=str(error)[:500])
         return respond(500, {"message": "처리 중 오류가 발생했습니다.", "error": type(error).__name__, "detail": str(error)[:300]})
     return respond(404, {"message": "없는 경로입니다."})
+
+
+def handler(event, context):
+    # 모든 요청에 대해 경로, 응답 코드, 걸린 시간을 한 줄씩 남긴다 (운영 화면의 요청 수·오류 집계에 쓴다).
+    started = time.perf_counter()
+    response = route(event)
+    log("request", method=event.get("httpMethod", ""), path=event.get("path", ""),
+        status=response["statusCode"], ms=round((time.perf_counter() - started) * 1000))
+    return response
