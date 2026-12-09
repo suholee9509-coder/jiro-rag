@@ -418,7 +418,7 @@ Resources:
           {"type":"log","x":0,"y":18,"width":12,"height":6,"properties":{"title":"Average time per step (ms)","region":"${AWS::Region}","view":"timeSeries",
             "query":"SOURCE '${QueryFunctionLogGroup}' | filter event = 'ask' and kind = 'answer' | stats avg(ms.interpret) as interpret, avg(ms.embed) as embed, avg(ms.search_confirm) as search_confirm, avg(ms.answer) as answer by bin(5m)"}},
           {"type":"log","x":12,"y":18,"width":12,"height":6,"properties":{"title":"Model tokens and chunks checked","region":"${AWS::Region}","view":"table",
-            "query":"SOURCE '${QueryFunctionLogGroup}' | filter event = 'ask' | stats count() as questions, sum(tokens_in) as total_tokens_in, sum(tokens_out) as total_tokens_out, sum(checked) as chunks_checked, avg(tokens_in) as avg_tokens_in by kind"}},
+            "query":"SOURCE '${QueryFunctionLogGroup}' | filter event = 'ask' | parse @message /\"tokens_in\": (?<tin>\\d+), \"tokens_out\": (?<tout>\\d+)/ | stats count() as questions, sum(tin) as total_tokens_in, sum(tout) as total_tokens_out, sum(checked) as chunks_checked, avg(tin) as avg_tokens_in by kind"}},
           {"type":"log","x":0,"y":24,"width":24,"height":6,"properties":{"title":"Recent errors","region":"${AWS::Region}","view":"table",
             "query":"SOURCE '${QueryFunctionLogGroup}' | filter event = 'error' or @message like /Task timed out/ | fields @timestamp, path, error, message, @message | sort @timestamp desc | limit 20"}}
         ]}

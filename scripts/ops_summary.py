@@ -98,14 +98,26 @@ show("질문 결과·멈춘 이유별",
      "filter event = 'ask' | stats count() as questions, avg(total_ms) as avg_ms, max(total_ms) as max_ms, avg(checked) as avg_checked by kind, stop_reason | sort questions desc")
 show("단계별 평균 시간 (답변이 나온 질문)",
      "filter event = 'ask' and kind = 'answer' | stats count() as questions, avg(ms.interpret) as interpret, avg(ms.embed) as embed, avg(ms.search_confirm) as search_confirm, avg(ms.answer) as answer, pct(total_ms, 50) as p50_total, pct(total_ms, 90) as p90_total, max(total_ms) as max_total")
+# 토큰 수는 로그 줄에서 직접 읽는다 (자동으로 뽑힌 항목에는 잡히지 않았다).
+TOKENS = 'parse @message /"tokens_in": (?<tin>\\d+), "tokens_out": (?<tout>\\d+)/'
 show("모델 토큰과 확인한 조각",
-     "filter event = 'ask' | stats count() as questions, sum(tokens_in) as tokens_in, sum(tokens_out) as tokens_out, sum(checked) as chunks_checked, avg(tokens_in) as avg_tokens_in, max(tokens_in) as max_tokens_in")
+     f"filter event = 'ask' | {TOKENS} | stats count() as questions, sum(tin) as tokens_in, sum(tout) as tokens_out, "
+     "sum(checked) as chunks_checked, avg(tin) as avg_tokens_in, max(tin) as max_tokens_in")
+show("결과 종류별 토큰",
+     f"filter event = 'ask' | {TOKENS} | stats count() as questions, avg(tin) as avg_tokens_in, avg(tout) as avg_tokens_out, "
+     "max(tin) as max_tokens_in by kind")
 show("가장 느렸던 질문 5건",
      "filter event = 'ask' | fields total_ms, checked, stop_reason, question | sort total_ms desc | limit 5")
 show("답변을 다시 쓴 경우 (숫자 대조에서 걸림)",
      "filter event = 'ask' and kind = 'answer' | stats count() as answers, sum(answer_attempts) as attempts, sum(answer_fallback) as fallbacks")
 show("질문 해석 보정",
      "filter event = 'condition_dropped' or event = 'interpret_empty' | stats count() as times by event")
+show("해석을 한 번 더 물은 질문 (모델이 찾을 내용을 비워서 돌려줌)",
+     "filter event = 'interpret_empty' | stats count() as times by question | sort times desc | limit 20")
+show("지워진 조건 (모델이 짐작해 넣은 만족도 조건)",
+     "filter event = 'condition_dropped' | fields question, field | limit 20")
+show("질문별 해석과 확인 범위 (같은 질문이 매번 같은지)",
+     "filter event = 'ask' and kind = 'answer' and scope_chunks > 3000 | fields question, topic, checked, respondents, stop_reason, total_ms | sort question asc | limit 40")
 show("오류 로그",
      "filter event = 'error' or @message like /Task timed out/ or @message like /Traceback/ | fields @timestamp, path, error, message | sort @timestamp desc | limit 20")
 show("Lambda 실행 보고 (메모리, 처음 켜질 때 걸린 시간)",
